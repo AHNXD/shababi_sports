@@ -1,0 +1,46 @@
+{
+    "yes": "Yes",
+    "no": "No",
+    "ok": "OK",
+    "cancel": "Cancel",
+    "try_again": "Try Again",
+    "apply": "Apply",
+    "continue": "Continue",
+    "confirm": "Confirm",
+    "close": "Close",
+    "add": "Add",
+
+    "confirm_delete_title": "Confirm Delete",
+    "confirm_delete_body": "Are you sure you want to delete player",
+
+    "no_players": "No players",
+    "rotate": "Rotate",
+    "add_team": "Add Team",
+    "team_name": "Team Name",
+
+    "add_player": "Add Player",
+    "player_name": "Player Name",
+
+    "no_rec": "Screen recording is not allowed.",
+    "alert": "Alert",
+    "version": "Version",
+    "update": "Update",
+    "later": "Later",
+    "unsupported_description": "Please update the app to enjoy the latest features and ensure stability.",
+    "outdated_description": "This version of the app is no longer supported. Please update to continue using it.",
+    "error_description_fallback": "An error occurred while checking the app version. Please try again later.",
+    "permission_denied_msg": "You must grant the app storage permission to download the file.",
+    "error_open_update_url": "An error occurred while opening the app update link.",
+
+    "home": "Home",
+    "volleyball": "Volleyball",
+    "basketball": "Basketball",
+
+    "start_match": "Start Match",
+    "not_enough_teams": "Not enough teams",
+    "select_team": "Select Team",
+    "export": "Export",
+    "import": "Import",
+    "invalid_json": "Invalid Data",
+    "export_copied": "Copy is done"
+}

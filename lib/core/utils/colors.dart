@@ -1,0 +1,14 @@
+import 'package:flutter/material.dart';
+
+class AppColors {
+  static const Color backgroundColor = Color(0xff161E31);
+  static Color borderColor = Colors.white;
+  static const Color textTitleAppBarColor = Colors.white;
+  static const Color textButtonColors = Colors.black;
+  static const Color primaryColors = Color(0xFF00B4D8);
+  static const Color secColors = Color(0xFF0077B6);
+  static const Color avatarColor = Color(0xffD9D9D9);
+  static const Color textColor = Color(0xffEBEBEB);
+  static const Color baseShimmerColor = Color(0xff2D3548);
+  static Color highLightShimmerColor = Color(0xff3E475A).withOpacity(0.6);
+}

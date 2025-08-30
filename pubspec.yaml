@@ -1,0 +1,62 @@
+name: shababi_admin
+description: "Shababi Admin App."
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.7.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+  dio: ^5.8.0+1
+  pretty_dio_logger: ^1.4.0
+  flutter_bloc: ^9.1.1
+  firebase_messaging: ^15.2.5
+  flutter_local_notifications: ^19.2.0
+  shared_preferences: ^2.5.3
+  no_screenshot: ^0.3.1
+  awesome_dialog: ^3.2.1
+  get_it: ^8.0.3
+  motion_tab_bar: ^2.0.4
+  shimmer: ^3.0.0
+  flutter_launcher_icons: ^0.14.3
+  audioplayers: ^5.2.1
+  multi_window: ^0.1.0+1
+  equatable: ^2.0.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/icons/appIcon.png"
+  min_sdk_android: 21
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/lang/
+    - assets/images/
+    - assets/icons/
+    - assets/audio/
+    
+  fonts:
+    - family: cocon-next-arabic
+      fonts:
+        - asset: assets/fonts/cocon-next-arabic.ttf
+    - family: Hacen Beirut
+      fonts:
+        - asset: assets/fonts/Hacen Beirut.ttf
+    - family: digital-7
+      fonts:
+        - asset: assets/fonts/digital-7.ttf
