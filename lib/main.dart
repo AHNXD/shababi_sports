@@ -10,6 +10,7 @@ import 'package:shababi_admin/core/utils/functions.dart';
 import 'package:shababi_admin/core/utils/routs.dart';
 import 'package:shababi_admin/core/utils/services_locater.dart';
 import 'package:shababi_admin/core/utils/styles.dart';
+import 'package:shababi_admin/features/basketball/presentation/views-models/cubit/scoreboard_cubit.dart';
 import 'package:shababi_admin/features/basketball/presentation/views/basketball_display.dart';
 import 'package:shababi_admin/features/home/presentation/views/home_screen.dart';
 import 'package:shababi_admin/features/volleyball/presentation/views-models/cubit/volleyball_teams_cubit.dart';
@@ -41,6 +42,7 @@ class MyApp extends StatelessWidget {
         BlocProvider<VolleyballTeamsCubit>(
           create: (context) => VolleyballTeamsCubit(),
         ),
+        BlocProvider<ScoreboardCubit>(create: (context) => ScoreboardCubit()),
       ],
       child: BlocBuilder<LocaleCubit, ChangeLocaleState>(
         builder: (context, state) {
@@ -98,22 +100,9 @@ class DisplayApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Basketball Display',
-      theme: ThemeData.dark(),
-      home: const BasketballDisplay(
-        // Initial data can be passed here if needed,
-        // but we'll use a listener to update it.
-        teamAScore: 0,
-        teamBScore: 0,
-        teamAName: 'TEAM A',
-        teamBName: 'TEAM B',
-        currentQuarter: 1,
-        teamAFouls: 0,
-        teamBFouls: 0,
-        mainTime: Duration(minutes: 12),
-        shotClockTime: Duration(seconds: 24),
-        breakMessage: '',
-      ),
+      title: 'Basketball Live Display',
+      theme: ThemeData(brightness: Brightness.dark),
+      home: const DisplayScreen(),
     );
   }
 }

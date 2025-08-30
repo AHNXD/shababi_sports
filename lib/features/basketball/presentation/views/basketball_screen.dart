@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:multi_window/multi_window.dart';
+import 'package:shababi_admin/features/basketball/presentation/views-models/cubit/scoreboard_cubit.dart';
 
 class BasketballScreen extends StatefulWidget {
   static const String routeName = "/basketball";
@@ -14,196 +16,126 @@ class BasketballScreen extends StatefulWidget {
 }
 
 class _BasketballScreenState extends State<BasketballScreen> {
-  // Audio player instance for the buzzer
-  final _audioPlayer = AudioPlayer();
+  late final AudioPlayer _audioPlayer;
 
-  // Team scores
-  int _teamAScore = 0;
-  int _teamBScore = 0;
-  String _teamAName = 'TEAM A';
-  String _teamBName = 'TEAM B';
-
-  // Game state
-  int _currentQuarter = 1;
-  int _teamAFouls = 0;
-  int _teamBFouls = 0;
-  bool _isBreakTime = false;
-  String _breakMessage = "";
-
-  // Timers
-  Timer? _mainTimer;
-  Timer? _shotClockTimer;
-
-  // Durations for the timers
-  Duration _mainTime = const Duration(minutes: 12);
-  Duration _shotClockTime = const Duration(seconds: 24);
-  Duration _intervalDuration = const Duration(minutes: 2);
-  Duration _halftimeDuration = const Duration(minutes: 10);
-
-  // Timer running states
-  bool _isMainTimerRunning = false;
-  bool _isShotClockTimerRunning = false;
+  @override
+  void initState() {
+    super.initState();
+    _audioPlayer = AudioPlayer();
+  }
 
   @override
   void dispose() {
-    // Dispose timers and audio player to prevent memory leaks
-    _mainTimer?.cancel();
-    _shotClockTimer?.cancel();
     _audioPlayer.dispose();
     super.dispose();
   }
 
-  // New method to play the buzzer sound
+  // Method to play the buzzer sound
   void _playBuzzer() async {
-    await _audioPlayer.play(AssetSource('audio/buzzer.mp3'));
+    try {
+      // Ensure you have an 'assets/audio/buzzer.mp3' file in your project
+      await _audioPlayer.play(AssetSource('audio/buzzer.mp3'));
+    } catch (e) {
+      debugPrint("Could not play buzzer sound: $e");
+    }
   }
 
-  // --- Score & Foul Manipulation Methods ---
-
-  void _changeScore(String team, int points) {
-    setState(() {
-      if (team == 'A') {
-        _teamAScore += points;
-        if (_teamAScore < 0) _teamAScore = 0; // Prevent negative scores
-      } else {
-        _teamBScore += points;
-        if (_teamBScore < 0) _teamBScore = 0;
-      }
-    });
+  @override
+  Widget build(BuildContext context) {
+    return BlocListener<ScoreboardCubit, ScoreboardState>(
+      // Listen for when timers reach zero to play the buzzer
+      listenWhen: (previous, current) {
+        final mainClockFinished =
+            previous.mainTime.inSeconds > 0 && current.mainTime.inSeconds == 0;
+        final shotClockFinished =
+            previous.shotClockTime.inSeconds > 0 &&
+            current.shotClockTime.inSeconds == 0;
+        return mainClockFinished || shotClockFinished;
+      },
+      listener: (context, state) {
+        _playBuzzer();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          title: const Text(
+            'Basketball Scoreboard',
+            style: TextStyle(color: Colors.white),
+          ),
+          backgroundColor: Colors.grey[900],
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.settings, color: Colors.white),
+              onPressed: () => _showSettingsDialog(context),
+            ),
+            IconButton(
+              icon: const Icon(Icons.monitor, color: Colors.white),
+              onPressed: _openDisplayWindow,
+            ),
+          ],
+        ),
+        body: BlocBuilder<ScoreboardCubit, ScoreboardState>(
+          builder: (context, state) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(12.0),
+                child: Column(
+                  children: [
+                    _buildGameInfoSection(context, state),
+                    const SizedBox(height: 10),
+                    _buildTimersSection(context, state),
+                    if (state.isBreakTime || state.breakMessage.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8.0),
+                        child: Text(
+                          state.breakMessage,
+                          style: const TextStyle(
+                            fontSize: 28,
+                            color: Colors.orangeAccent,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          _buildTeamPanel(context, state, 'A'),
+                          const VerticalDivider(
+                            color: Colors.white54,
+                            thickness: 2,
+                          ),
+                          _buildTeamPanel(context, state, 'B'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _buildGameControls(context, state),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
-  void _incrementFoul(String team) {
-    setState(() {
-      if (team == 'A') {
-        _teamAFouls++;
-      } else {
-        _teamBFouls++;
-      }
-    });
+  // --- UI Helper and Dialog Methods ---
+
+  Future<void> _openDisplayWindow() async {
+    // This requires platform-specific setup for desktop.
+    try {
+      await MultiWindow.create(
+        'display_window',
+        size: const Size(800, 600),
+        title: 'Basketball Live Display',
+      );
+    } catch (e) {
+      debugPrint("MultiWindow feature is primarily for desktop: $e");
+    }
   }
-
-  void _decrementFoul(String team) {
-    setState(() {
-      if (team == 'A') {
-        if (_teamAFouls > 0) _teamAFouls--;
-      } else {
-        if (_teamBFouls > 0) _teamBFouls--;
-      }
-    });
-  }
-
-  // --- Timer Logic Methods ---
-
-  void _startMainTimer() {
-    if (_isMainTimerRunning || _mainTime.inSeconds == 0) return;
-    setState(() {
-      _isMainTimerRunning = true;
-    });
-    _mainTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() {
-        if (_mainTime.inSeconds > 0) {
-          _mainTime = _mainTime - const Duration(seconds: 1);
-        } else {
-          _stopMainTimer();
-          _playBuzzer(); // Play buzzer when time runs out
-          _handleNextPeriod(); // Automatically move to the next period
-        }
-      });
-    });
-  }
-
-  void _stopMainTimer() {
-    if (!_isMainTimerRunning) return;
-    setState(() {
-      _isMainTimerRunning = false;
-    });
-    _mainTimer?.cancel();
-  }
-
-  void _startShotClockTimer() {
-    if (_isShotClockTimerRunning || _shotClockTime.inSeconds == 0) return;
-    setState(() {
-      _isShotClockTimerRunning = true;
-    });
-    _shotClockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() {
-        if (_shotClockTime.inSeconds > 0) {
-          _shotClockTime = _shotClockTime - const Duration(seconds: 1);
-        } else {
-          _stopShotClockTimer();
-          _playBuzzer(); // Play buzzer when time runs out
-        }
-      });
-    });
-  }
-
-  void _stopShotClockTimer() {
-    if (!_isShotClockTimerRunning) return;
-    setState(() {
-      _isShotClockTimerRunning = false;
-    });
-    _shotClockTimer?.cancel();
-  }
-
-  void _setShotClock(int seconds) {
-    _stopShotClockTimer();
-    setState(() {
-      _shotClockTime = Duration(seconds: seconds);
-    });
-  }
-
-  // --- Game State Methods ---
-
-  void _handleNextPeriod() {
-    _stopMainTimer();
-    _stopShotClockTimer();
-    setState(() {
-      if (_isBreakTime) {
-        // If we are in a break, start the next quarter
-        _isBreakTime = false;
-        _breakMessage = "";
-        _currentQuarter++;
-        _mainTime = const Duration(minutes: 12);
-        _shotClockTime = const Duration(seconds: 24);
-        _teamAFouls = 0;
-        _teamBFouls = 0;
-      } else {
-        // If the game is running, start a break period
-        if (_currentQuarter < 4) {
-          _isBreakTime = true;
-          if (_currentQuarter == 2) {
-            _mainTime = _halftimeDuration;
-            _breakMessage = "HALFTIME";
-          } else {
-            _mainTime = _intervalDuration;
-            _breakMessage = "INTERVAL";
-          }
-        } else {
-          _breakMessage = "END OF GAME";
-        }
-      }
-    });
-  }
-
-  void _resetFullGame() {
-    _stopMainTimer();
-    _stopShotClockTimer();
-    setState(() {
-      _teamAScore = 0;
-      _teamBScore = 0;
-      _teamAName = 'TEAM A';
-      _teamBName = 'TEAM B';
-      _currentQuarter = 1;
-      _teamAFouls = 0;
-      _teamBFouls = 0;
-      _mainTime = const Duration(minutes: 12);
-      _shotClockTime = const Duration(seconds: 24);
-      _isBreakTime = false;
-      _breakMessage = "";
-    });
-  }
-
-  // --- UI Helper Methods ---
 
   String _formatDuration(Duration duration) {
     String twoDigits(int n) => n.toString().padLeft(2, '0');
@@ -213,302 +145,224 @@ class _BasketballScreenState extends State<BasketballScreen> {
   }
 
   Future<void> _editTeamName(BuildContext context, String team) async {
+    final cubit = context.read<ScoreboardCubit>();
     final nameController = TextEditingController(
-      text: team == 'A' ? _teamAName : _teamBName,
+      text: team == 'A' ? cubit.state.teamAName : cubit.state.teamBName,
     );
 
     return showDialog<void>(
       context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          backgroundColor: Colors.grey[900],
-          title: const Text(
-            'Edit Team Name',
-            style: TextStyle(color: Colors.white),
+      builder:
+          (dialogContext) => AlertDialog(
+            backgroundColor: Colors.grey[900],
+            title: const Text(
+              'Edit Team Name',
+              style: TextStyle(color: Colors.white),
+            ),
+            content: TextField(
+              controller: nameController,
+              autofocus: true,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                enabledBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.white54),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.white),
+                ),
+              ),
+            ),
+            actions: <Widget>[
+              TextButton(
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onPressed: () => Navigator.of(dialogContext).pop(),
+              ),
+              TextButton(
+                child: const Text('Set', style: TextStyle(color: Colors.white)),
+                onPressed: () {
+                  if (nameController.text.isNotEmpty) {
+                    cubit.editTeamName(team, nameController.text);
+                  }
+                  Navigator.of(dialogContext).pop();
+                },
+              ),
+            ],
           ),
-          content: TextField(
-            controller: nameController,
-            autofocus: true,
-            style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(
-              enabledBorder: OutlineInputBorder(
-                borderSide: BorderSide(color: Colors.white54),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderSide: BorderSide(color: Colors.white),
-              ),
-            ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              child: const Text(
-                'Cancel',
-                style: TextStyle(color: Colors.white),
-              ),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            TextButton(
-              child: const Text('Set', style: TextStyle(color: Colors.white)),
-              onPressed: () {
-                String newName = nameController.text;
-                if (newName.isNotEmpty) {
-                  setState(() {
-                    if (team == 'A') {
-                      _teamAName = newName.toUpperCase();
-                    } else {
-                      _teamBName = newName.toUpperCase();
-                    }
-                  });
-                }
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
-        );
-      },
     );
   }
 
   Future<void> _editTime(BuildContext context, bool isMainTimer) async {
+    final cubit = context.read<ScoreboardCubit>();
     final timeController = TextEditingController();
-    if (isMainTimer) {
-      _stopMainTimer();
-    } else {
-      _stopShotClockTimer();
-    }
 
     return showDialog<void>(
       context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          backgroundColor: Colors.grey[900],
-          title: Text(
-            'Edit ${isMainTimer ? "Main" : "Shot Clock"} Time',
-            style: const TextStyle(color: Colors.white),
-          ),
-          content: TextField(
-            controller: timeController,
-            autofocus: true,
-            style: const TextStyle(color: Colors.white),
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(
-              hintText: isMainTimer ? "e.g., 0530 for 5:30" : "e.g., 24",
-              hintStyle: const TextStyle(color: Colors.white70),
-              enabledBorder: const OutlineInputBorder(
-                borderSide: BorderSide(color: Colors.white54),
-              ),
-              focusedBorder: const OutlineInputBorder(
-                borderSide: BorderSide(color: Colors.white),
+      builder:
+          (dialogContext) => AlertDialog(
+            backgroundColor: Colors.grey[900],
+            title: Text(
+              'Edit ${isMainTimer ? "Main" : "Shot Clock"} Time',
+              style: const TextStyle(color: Colors.white),
+            ),
+            content: TextField(
+              controller: timeController,
+              autofocus: true,
+              style: const TextStyle(color: Colors.white),
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                hintText: isMainTimer ? "e.g., 0530 for 5:30" : "e.g., 24",
+                hintStyle: const TextStyle(color: Colors.white70),
+                enabledBorder: const OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.white54),
+                ),
+                focusedBorder: const OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.white),
+                ),
               ),
             ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              child: const Text(
-                'Cancel',
-                style: TextStyle(color: Colors.white),
+            actions: <Widget>[
+              TextButton(
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onPressed: () => Navigator.of(dialogContext).pop(),
               ),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            TextButton(
-              child: const Text('Set', style: TextStyle(color: Colors.white)),
-              onPressed: () {
-                String input = timeController.text;
-                if (input.isNotEmpty) {
-                  if (isMainTimer) {
-                    int minutes = 0;
-                    int seconds = 0;
-                    if (input.length > 2) {
-                      minutes =
-                          int.tryParse(input.substring(0, input.length - 2)) ??
-                          0;
-                      seconds =
-                          int.tryParse(input.substring(input.length - 2)) ?? 0;
+              TextButton(
+                child: const Text('Set', style: TextStyle(color: Colors.white)),
+                onPressed: () {
+                  String input = timeController.text;
+                  if (input.isNotEmpty) {
+                    if (isMainTimer) {
+                      int minutes = 0, seconds = 0;
+                      if (input.length > 2) {
+                        minutes =
+                            int.tryParse(
+                              input.substring(0, input.length - 2),
+                            ) ??
+                            0;
+                        seconds =
+                            int.tryParse(input.substring(input.length - 2)) ??
+                            0;
+                      } else {
+                        seconds = int.tryParse(input) ?? 0;
+                      }
+                      if (seconds < 60) {
+                        cubit.editMainTime(
+                          Duration(minutes: minutes, seconds: seconds),
+                        );
+                      }
                     } else {
-                      seconds = int.tryParse(input) ?? 0;
-                    }
-                    if (seconds < 60) {
-                      setState(
-                        () =>
-                            _mainTime = Duration(
-                              minutes: minutes,
-                              seconds: seconds,
-                            ),
+                      cubit.editShotClockTime(
+                        Duration(seconds: int.tryParse(input) ?? 0),
                       );
                     }
-                  } else {
-                    setState(
-                      () =>
-                          _shotClockTime = Duration(
-                            seconds: int.tryParse(input) ?? 0,
-                          ),
-                    );
                   }
-                }
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
-        );
-      },
+                  Navigator.of(dialogContext).pop();
+                },
+              ),
+            ],
+          ),
     );
   }
 
-  Future<void> _showSettingsDialog() async {
+  Future<void> _showSettingsDialog(BuildContext context) async {
+    final cubit = context.read<ScoreboardCubit>();
     final intervalController = TextEditingController(
-      text: _intervalDuration.inMinutes.toString(),
+      text: cubit.state.intervalDuration.inMinutes.toString(),
     );
     final halftimeController = TextEditingController(
-      text: _halftimeDuration.inMinutes.toString(),
+      text: cubit.state.halftimeDuration.inMinutes.toString(),
     );
 
     return showDialog<void>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: Colors.grey[900],
-          title: const Text('Settings', style: TextStyle(color: Colors.white)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: intervalController,
-                style: const TextStyle(color: Colors.white),
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Interval Time (minutes)',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  enabledBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: Colors.white54),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: Colors.white),
-                  ),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 20),
-              TextField(
-                controller: halftimeController,
-                style: const TextStyle(color: Colors.white),
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Halftime (minutes)',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  enabledBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: Colors.white54),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: Colors.white),
-                  ),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text(
-                'Cancel',
-                style: TextStyle(color: Colors.white),
-              ),
+      builder:
+          (dialogContext) => AlertDialog(
+            backgroundColor: Colors.grey[900],
+            title: const Text(
+              'Settings',
+              style: TextStyle(color: Colors.white),
             ),
-            TextButton(
-              onPressed: () {
-                final newInterval =
-                    int.tryParse(intervalController.text) ??
-                    _intervalDuration.inMinutes;
-                final newHalftime =
-                    int.tryParse(halftimeController.text) ??
-                    _halftimeDuration.inMinutes;
-                setState(() {
-                  _intervalDuration = Duration(minutes: newInterval);
-                  _halftimeDuration = Duration(minutes: newHalftime);
-                });
-                Navigator.of(context).pop();
-              },
-              child: const Text('Save', style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Future<void> _openDisplayWindow() async {
-    await MultiWindow.create(
-      'multi_window_mode',
-      size: const Size(800, 600),
-      title: 'Basketball Live Display',
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        title: const Text(
-          'Basketball Scoreboard',
-          style: TextStyle(color: Colors.white),
-        ),
-        backgroundColor: Colors.grey[900],
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings, color: Colors.white),
-            onPressed: _showSettingsDialog,
-          ),
-          IconButton(
-            icon: const Icon(Icons.monitor, color: Colors.white),
-            onPressed: _openDisplayWindow, // Add this button
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12.0),
-          child: Column(
-            children: [
-              _buildGameInfoSection(),
-              const SizedBox(height: 10),
-              _buildTimersSection(),
-              if (_isBreakTime || _breakMessage.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8.0),
-                  child: Text(
-                    _breakMessage,
-                    style: const TextStyle(
-                      fontSize: 28,
-                      color: Colors.orangeAccent,
-                      fontWeight: FontWeight.bold,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: intervalController,
+                  style: const TextStyle(color: Colors.white),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: 'Interval Time (minutes)',
+                    labelStyle: TextStyle(color: Colors.white70),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.white54),
                     ),
+                    focusedBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.white),
+                    ),
+                    border: OutlineInputBorder(),
                   ),
                 ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _buildTeamPanel('A', _teamAName, _teamAScore, _teamAFouls),
-                    const VerticalDivider(color: Colors.white54, thickness: 2),
-                    _buildTeamPanel('B', _teamBName, _teamBScore, _teamBFouls),
-                  ],
+                const SizedBox(height: 20),
+                TextField(
+                  controller: halftimeController,
+                  style: const TextStyle(color: Colors.white),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: 'Halftime (minutes)',
+                    labelStyle: TextStyle(color: Colors.white70),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.white54),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderSide: BorderSide(color: Colors.white),
+                    ),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: Colors.white),
                 ),
               ),
-              const SizedBox(height: 10),
-              _buildGameControls(),
+              TextButton(
+                onPressed: () {
+                  final newInterval =
+                      int.tryParse(intervalController.text) ??
+                      cubit.state.intervalDuration.inMinutes;
+                  final newHalftime =
+                      int.tryParse(halftimeController.text) ??
+                      cubit.state.halftimeDuration.inMinutes;
+                  cubit.updateSettings(
+                    Duration(minutes: newInterval),
+                    Duration(minutes: newHalftime),
+                  );
+                  Navigator.of(dialogContext).pop();
+                },
+                child: const Text(
+                  'Save',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
             ],
           ),
-        ),
-      ),
     );
   }
 
-  Widget _buildGameInfoSection() {
+  // --- Widget Builders ---
+
+  Widget _buildGameInfoSection(BuildContext context, ScoreboardState state) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 20),
       decoration: BoxDecoration(
@@ -524,7 +378,7 @@ class _BasketballScreenState extends State<BasketballScreen> {
           ),
           const SizedBox(width: 20),
           Text(
-            _currentQuarter.toString(),
+            state.currentQuarter.toString(),
             style: const TextStyle(
               fontSize: 40,
               color: Colors.white,
@@ -536,7 +390,8 @@ class _BasketballScreenState extends State<BasketballScreen> {
     );
   }
 
-  Widget _buildTimersSection() {
+  Widget _buildTimersSection(BuildContext context, ScoreboardState state) {
+    final cubit = context.read<ScoreboardCubit>();
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -545,7 +400,6 @@ class _BasketballScreenState extends State<BasketballScreen> {
       ),
       child: Column(
         children: [
-          // Main Timer
           GestureDetector(
             onTap: () => _editTime(context, true),
             child: Column(
@@ -555,7 +409,7 @@ class _BasketballScreenState extends State<BasketballScreen> {
                   style: TextStyle(fontSize: 20, color: Colors.white70),
                 ),
                 Text(
-                  _formatDuration(_mainTime),
+                  _formatDuration(state.mainTime),
                   style: const TextStyle(
                     fontSize: 64,
                     color: Colors.red,
@@ -566,7 +420,6 @@ class _BasketballScreenState extends State<BasketballScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          // Shot Clock
           GestureDetector(
             onTap: () => _editTime(context, false),
             child: Column(
@@ -576,7 +429,7 @@ class _BasketballScreenState extends State<BasketballScreen> {
                   style: TextStyle(fontSize: 20, color: Colors.white70),
                 ),
                 Text(
-                  _shotClockTime.inSeconds.toString(),
+                  state.shotClockTime.inSeconds.toString(),
                   style: const TextStyle(
                     fontSize: 64,
                     color: Colors.yellow,
@@ -587,21 +440,22 @@ class _BasketballScreenState extends State<BasketballScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          // Timer Controls
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
               _buildControlButton(
-                _isMainTimerRunning ? _stopMainTimer : _startMainTimer,
-                _isMainTimerRunning ? 'Stop Clock' : 'Start Clock',
-                _isMainTimerRunning ? Colors.red : Colors.green,
+                state.isMainTimerRunning
+                    ? cubit.stopMainTimer
+                    : cubit.startMainTimer,
+                state.isMainTimerRunning ? 'Stop Clock' : 'Start Clock',
+                state.isMainTimerRunning ? Colors.red : Colors.green,
               ),
               _buildControlButton(
-                _isShotClockTimerRunning
-                    ? _stopShotClockTimer
-                    : _startShotClockTimer,
-                _isShotClockTimerRunning ? 'Stop Shot' : 'Start Shot',
-                _isShotClockTimerRunning
+                state.isShotClockTimerRunning
+                    ? cubit.stopShotClockTimer
+                    : cubit.startShotClockTimer,
+                state.isShotClockTimerRunning ? 'Stop Shot' : 'Start Shot',
+                state.isShotClockTimerRunning
                     ? Colors.red[400]!
                     : Colors.green[400]!,
               ),
@@ -612,12 +466,12 @@ class _BasketballScreenState extends State<BasketballScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
               _buildControlButton(
-                () => _setShotClock(24),
+                () => cubit.setShotClock(24),
                 '24s',
                 Colors.indigo,
               ),
               _buildControlButton(
-                () => _setShotClock(14),
+                () => cubit.setShotClock(14),
                 '14s',
                 Colors.indigo,
               ),
@@ -640,7 +494,16 @@ class _BasketballScreenState extends State<BasketballScreen> {
     );
   }
 
-  Widget _buildTeamPanel(String team, String name, int score, int fouls) {
+  Widget _buildTeamPanel(
+    BuildContext context,
+    ScoreboardState state,
+    String team,
+  ) {
+    final cubit = context.read<ScoreboardCubit>();
+    final name = team == 'A' ? state.teamAName : state.teamBName;
+    final score = team == 'A' ? state.teamAScore : state.teamBScore;
+    final fouls = team == 'A' ? state.teamAFouls : state.teamBFouls;
+
     return Expanded(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -664,26 +527,24 @@ class _BasketballScreenState extends State<BasketballScreen> {
               color: Colors.orangeAccent,
             ),
           ),
-          // Scoring buttons
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _buildScoreButton(team, 3, true),
-              _buildScoreButton(team, 2, true),
-              _buildScoreButton(team, 1, true),
+              _buildScoreButton(() => cubit.changeScore(team, 3), "+3", true),
+              _buildScoreButton(() => cubit.changeScore(team, 2), "+2", true),
+              _buildScoreButton(() => cubit.changeScore(team, 1), "+1", true),
             ],
           ),
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _buildScoreButton(team, -3, false),
-              _buildScoreButton(team, -2, false),
-              _buildScoreButton(team, -1, false),
+              _buildScoreButton(() => cubit.changeScore(team, -3), "-3", false),
+              _buildScoreButton(() => cubit.changeScore(team, -2), "-2", false),
+              _buildScoreButton(() => cubit.changeScore(team, -1), "-1", false),
             ],
           ),
           const Spacer(),
-          // Fouls Section
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -693,7 +554,7 @@ class _BasketballScreenState extends State<BasketballScreen> {
               ),
               const SizedBox(width: 10),
               ElevatedButton(
-                onPressed: () => _decrementFoul(team),
+                onPressed: () => cubit.decrementFoul(team),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.red[800],
                   shape: const CircleBorder(),
@@ -702,7 +563,7 @@ class _BasketballScreenState extends State<BasketballScreen> {
                 child: const Icon(Icons.remove, color: Colors.white),
               ),
               ElevatedButton(
-                onPressed: () => _incrementFoul(team),
+                onPressed: () => cubit.incrementFoul(team),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.blueGrey,
                   shape: const CircleBorder(),
@@ -718,9 +579,13 @@ class _BasketballScreenState extends State<BasketballScreen> {
     );
   }
 
-  Widget _buildScoreButton(String team, int value, bool isPositive) {
+  Widget _buildScoreButton(
+    VoidCallback onPressed,
+    String text,
+    bool isPositive,
+  ) {
     return ElevatedButton(
-      onPressed: () => _changeScore(team, value),
+      onPressed: onPressed,
       style: ElevatedButton.styleFrom(
         backgroundColor: isPositive ? Colors.green[600] : Colors.red[600],
         shape: const CircleBorder(),
@@ -728,7 +593,7 @@ class _BasketballScreenState extends State<BasketballScreen> {
             isPositive ? const EdgeInsets.all(28) : const EdgeInsets.all(20),
       ),
       child: Text(
-        '${isPositive ? '+' : ''}$value',
+        text,
         style: TextStyle(
           fontSize: isPositive ? 24 : 18,
           fontWeight: FontWeight.bold,
@@ -738,17 +603,18 @@ class _BasketballScreenState extends State<BasketballScreen> {
     );
   }
 
-  Widget _buildGameControls() {
+  Widget _buildGameControls(BuildContext context, ScoreboardState state) {
+    final cubit = context.read<ScoreboardCubit>();
     String buttonText = 'Next Quarter';
-    if (_isBreakTime) {
-      if (_currentQuarter < 4) {
-        buttonText = 'Start Quarter ${_currentQuarter + 1}';
+    if (state.isBreakTime) {
+      if (state.currentQuarter < 4) {
+        buttonText = 'Start Quarter ${state.currentQuarter + 1}';
       } else {
         buttonText = 'End Game';
       }
-    } else if (_currentQuarter == 4 && _mainTime.inSeconds == 0) {
+    } else if (state.currentQuarter == 4 && state.mainTime.inSeconds == 0) {
       buttonText = 'End Game';
-    } else if (_currentQuarter == 2) {
+    } else if (state.currentQuarter == 2) {
       buttonText = 'Start Halftime';
     }
 
@@ -756,7 +622,7 @@ class _BasketballScreenState extends State<BasketballScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         ElevatedButton(
-          onPressed: _handleNextPeriod,
+          onPressed: cubit.handleNextPeriod,
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.indigo,
             padding: const EdgeInsets.symmetric(horizontal: 35, vertical: 20),
@@ -768,7 +634,7 @@ class _BasketballScreenState extends State<BasketballScreen> {
           child: Text(buttonText, style: const TextStyle(color: Colors.white)),
         ),
         ElevatedButton.icon(
-          onPressed: _resetFullGame,
+          onPressed: cubit.resetFullGame,
           icon: const Icon(Icons.refresh, color: Colors.white),
           label: const Text(
             'Reset Game',

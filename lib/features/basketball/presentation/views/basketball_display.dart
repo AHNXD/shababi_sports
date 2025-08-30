@@ -1,78 +1,64 @@
-// basketball_display.dart
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:multi_window/multi_window.dart';
+import 'package:shababi_admin/features/basketball/presentation/views-models/cubit/scoreboard_cubit.dart';
 
-class BasketballDisplay extends StatelessWidget {
-  final int teamAScore;
-  final int teamBScore;
-  final String teamAName;
-  final String teamBName;
-  final int currentQuarter;
-  final int teamAFouls;
-  final int teamBFouls;
-  final Duration mainTime;
-  final Duration shotClockTime;
-  final String breakMessage;
+class DisplayScreen extends StatefulWidget {
+  const DisplayScreen({super.key});
 
-  const BasketballDisplay({
-    super.key,
-    required this.teamAScore,
-    required this.teamBScore,
-    required this.teamAName,
-    required this.teamBName,
-    required this.currentQuarter,
-    required this.teamAFouls,
-    required this.teamBFouls,
-    required this.mainTime,
-    required this.shotClockTime,
-    required this.breakMessage,
-  });
+  @override
+  State<DisplayScreen> createState() => _DisplayScreenState();
+}
 
-  String _formatDuration(Duration duration) {
-    String twoDigits(int n) => n.toString().padLeft(2, '0');
-    String twoDigitMinutes = twoDigits(duration.inMinutes.remainder(60));
-    String twoDigitSeconds = twoDigits(duration.inSeconds.remainder(60));
-    return "$twoDigitMinutes:$twoDigitSeconds";
+class _DisplayScreenState extends State<DisplayScreen> {
+  ScoreboardState _state = ScoreboardState.initial();
+
+  @override
+  void initState() {
+    super.initState();
+    // Set up a handler to receive state updates from the control window
+    // MultiWindow.setMethodHandler((call, fromWindowId) async {
+    //   final stateMap = Map<String, dynamic>.from(jsonDecode(call.arguments));
+    //   if (mounted) {
+    //     setState(() {
+    //       _state = ScoreboardState.fromJson(stateMap);
+    //     });
+    //   }
+    // });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        title: const Text(
-          'Live Scoreboard',
-          style: TextStyle(color: Colors.white),
-        ),
-        backgroundColor: Colors.grey[900],
-      ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(12.0),
+          padding: const EdgeInsets.all(20.0),
           child: Column(
             children: [
-              _buildGameInfoSection(),
-              const SizedBox(height: 10),
-              _buildTimersSection(),
-              if (breakMessage.isNotEmpty)
+              _buildDisplayGameInfoSection(_state),
+              const SizedBox(height: 15),
+              _buildDisplayTimersSection(_state),
+              if (_state.isBreakTime || _state.breakMessage.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8.0),
+                  padding: const EdgeInsets.symmetric(vertical: 12.0),
                   child: Text(
-                    breakMessage,
+                    _state.breakMessage,
                     style: const TextStyle(
-                      fontSize: 28,
+                      fontSize: 40,
                       color: Colors.orangeAccent,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 15),
               Expanded(
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _buildTeamPanel(teamAName, teamAScore, teamAFouls),
-                    const VerticalDivider(color: Colors.white54, thickness: 2),
-                    _buildTeamPanel(teamBName, teamBScore, teamBFouls),
+                    _buildDisplayTeamPanel(_state, 'A'),
+                    const VerticalDivider(color: Colors.white54, thickness: 3),
+                    _buildDisplayTeamPanel(_state, 'B'),
                   ],
                 ),
               ),
@@ -82,114 +68,114 @@ class BasketballDisplay extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildGameInfoSection() {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 20),
-      decoration: BoxDecoration(
-        color: Colors.grey[900],
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Text(
-            'QUARTER',
-            style: TextStyle(fontSize: 24, color: Colors.white70),
-          ),
-          const SizedBox(width: 20),
-          Text(
-            currentQuarter.toString(),
-            style: const TextStyle(
-              fontSize: 40,
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+// --- WIDGET BUILDERS FOR DISPLAY SCREEN (READ-ONLY) ---
 
-  Widget _buildTimersSection() {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.grey[900],
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          // Main Timer
-          Column(
-            children: [
-              const Text(
-                'GAME CLOCK',
-                style: TextStyle(fontSize: 20, color: Colors.white70),
-              ),
-              Text(
-                _formatDuration(mainTime),
-                style: const TextStyle(
-                  fontSize: 64,
-                  color: Colors.red,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
+Widget _buildDisplayGameInfoSection(ScoreboardState state) {
+  return Container(
+    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 24),
+    decoration: BoxDecoration(
+      color: Colors.grey[900],
+      borderRadius: BorderRadius.circular(15),
+    ),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Text(
+          'QUARTER',
+          style: TextStyle(fontSize: 32, color: Colors.white70),
+        ),
+        const SizedBox(width: 25),
+        Text(
+          state.currentQuarter.toString(),
+          style: const TextStyle(
+            fontSize: 50,
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
           ),
-          const SizedBox(height: 10),
-          // Shot Clock
-          Column(
-            children: [
-              const Text(
-                'SHOT CLOCK',
-                style: TextStyle(fontSize: 20, color: Colors.white70),
-              ),
-              Text(
-                shotClockTime.inSeconds.toString(),
-                style: const TextStyle(
-                  fontSize: 64,
-                  color: Colors.yellow,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
+}
 
-  Widget _buildTeamPanel(String name, int score, int fouls) {
-    return Expanded(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          Text(
-            name,
-            style: const TextStyle(
-              fontSize: 32,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
+Widget _buildDisplayTimersSection(ScoreboardState state) {
+  final String mainTimeStr =
+      (state.mainTime.inMinutes.toString().padLeft(2, '0')) +
+      ':' +
+      (state.mainTime.inSeconds.remainder(60).toString().padLeft(2, '0'));
+
+  return Container(
+    padding: const EdgeInsets.all(15),
+    decoration: BoxDecoration(
+      color: Colors.grey[900],
+      borderRadius: BorderRadius.circular(15),
+    ),
+    child: Column(
+      children: [
+        const Text(
+          'GAME CLOCK',
+          style: TextStyle(fontSize: 28, color: Colors.white70),
+        ),
+        Text(
+          mainTimeStr,
+          style: const TextStyle(
+            fontSize: 90,
+            color: Colors.red,
+            fontWeight: FontWeight.bold,
           ),
-          Text(
-            score.toString(),
-            style: const TextStyle(
-              fontSize: 100,
-              fontWeight: FontWeight.bold,
-              color: Colors.orangeAccent,
-            ),
+        ),
+        const SizedBox(height: 15),
+        const Text(
+          'SHOT CLOCK',
+          style: TextStyle(fontSize: 28, color: Colors.white70),
+        ),
+        Text(
+          state.shotClockTime.inSeconds.toString(),
+          style: const TextStyle(
+            fontSize: 90,
+            color: Colors.yellow,
+            fontWeight: FontWeight.bold,
           ),
-          const Spacer(),
-          // Fouls Section
-          Text(
-            'FOULS: $fouls',
-            style: const TextStyle(fontSize: 24, color: Colors.white),
+        ),
+      ],
+    ),
+  );
+}
+
+Widget _buildDisplayTeamPanel(ScoreboardState state, String team) {
+  final name = team == 'A' ? state.teamAName : state.teamBName;
+  final score = team == 'A' ? state.teamAScore : state.teamBScore;
+  final fouls = team == 'A' ? state.teamAFouls : state.teamBFouls;
+
+  return Expanded(
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          name,
+          style: const TextStyle(
+            fontSize: 45,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
           ),
-          const Spacer(),
-        ],
-      ),
-    );
-  }
+        ),
+        const SizedBox(height: 20),
+        Text(
+          score.toString(),
+          style: const TextStyle(
+            fontSize: 150,
+            fontWeight: FontWeight.bold,
+            color: Colors.orangeAccent,
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'FOULS: $fouls',
+          style: const TextStyle(fontSize: 32, color: Colors.white),
+        ),
+      ],
+    ),
+  );
 }
